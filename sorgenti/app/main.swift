@@ -2,7 +2,8 @@
 // Come funziona, con impatto minimo:
 // 1. ogni 5 s guarda se Final Cut sta scrivendo un video (file provvisorio "nome.mov.sb-xxxx", oppure direttamente "nome.mov"): costa quasi niente;
 // 2. solo in quel caso chiede a "Lettore Export" (che ha il permesso Accessibilità) di leggere la finestra
-//    "Attività in background": percentuale di ogni export e quali sono in attesa.
+//    "Attività in background": percentuale di ogni export e quali sono in attesa;
+// 3. se la finestra è chiusa, "Apri Attività" la riapre e la tiene nel Dock; se non può, continuo con una stima.
 // Senza export l'icona non c'è.
 import Cocoa
 import ServiceManagement
@@ -11,6 +12,7 @@ import UserNotifications
 let casa = FileManager.default.homeDirectoryForCurrentUser
 let cartella = casa.appendingPathComponent("Library/Application Support/Export Final Cut")
 let lettura = cartella.appendingPathComponent("lettura.txt")
+let apritore = casa.appendingPathComponent("Applications/Apri Attività.app"), esitoApri = cartella.appendingPathComponent("apri.txt")
 let lettore = casa.appendingPathComponent("Applications/Lettore Export.app")
 let idFinalCut = ["com.apple.FinalCutApp", "com.apple.FinalCut"]
 let video: Set<String> = ["mov", "mp4", "m4v", "mxf", "m2t", "ts", "m4a", "wav", "aif", "aiff", "caf", "mp3", "aac", "hevc"]
@@ -99,6 +101,9 @@ final class Export {
     }
     /// Quanto peserà il video intero, da quanto cresce a ogni punto percentuale. Solo dopo il 10% di avanzamento misurato.
     var peso: Double? { primo.flatMap { f - $0.f >= 0.1 && byte > $0.b ? $0.b + (byte - $0.b) / (f - $0.f) * (1 - $0.f) : nil } }
+    /// A finestra chiusa: avanzamento ricavato da quanto è cresciuto il video.
+    var pesoNoto: Double?
+    func stimaDaiByte() { if let p = pesoNoto, p > 0 { let v = min(0.99, byte / p); if v > f + 0.002 { aggiungi(v) } } }
     func fermoDa(leggibile: Bool) -> Double? {
         let s = adesso() - max(ultimoCambio, byteCambio)
         return stato == "corso" && s > (leggibile ? 300 : 600) ? s : nil
@@ -263,13 +268,16 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     var pidFC: Int32? { idFinalCut.lazy.compactMap { NSRunningApplication.runningApplications(withBundleIdentifier: $0).first?.processIdentifier }.first }
 
+    var visti: [String: Double] = [:]
     func giro() {
         let ora = adesso(), pid = pidFC
         if ora - giroAlle > 120 { for e in lista { e.ultimoCambio = ora; e.byteCambio = ora } }      // il Mac dormiva
         giroAlle = ora
         if !attivo || ora - ultimaLettura >= 4 {
             // un file diretto mai visto prima vale solo se è stato toccato da poco
-            let file = (pid.map(fileInScrittura) ?? []).filter { x in !x.diretto || x.fermoDa < 300 || (attivo && lista.contains { $0.nome == x.nome && $0.stato == "corso" }) }
+            let file = (pid.map(fileInScrittura) ?? []).filter { x in
+                let k = x.cartella + "/" + x.nome, cresce = visti[k].map { $0 != x.byte } ?? false; visti[k] = x.byte      // su alcuni dischi la data del file resta indietro
+                return !x.diretto || cresce || x.fermoDa < 300 || (attivo && lista.contains { $0.nome == x.nome && $0.stato == "corso" }) }
             if !file.isEmpty {
                 if !attivo { lista = lista.filter { $0.stato == "errore" && !$0.visto }; totaleFC = nil; finitoAlle = nil; problema = "" }
                 ultimoSegno = ora
@@ -419,6 +427,19 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSWorkspace.shared.openApplication(at: lettore, configuration: c) { _, _ in }
         aspetta(0)
     }
+    /// Riapre la finestra di Final Cut e la riduce nel Dock. Al massimo ogni 30 secondi; senza permesso ogni 2 minuti.
+    var apertaAlle = -999.0, senzaPermesso = false
+    func apriFinestra() {
+        guard !inProva, let pid = pidFC, FileManager.default.fileExists(atPath: apritore.path) else { return }
+        if let r = try? String(contentsOf: esitoApri, encoding: .utf8) { senzaPermesso = r.hasPrefix("#permesso") }
+        guard adesso() - apertaAlle >= (senzaPermesso ? 120 : 30) else { return }
+        apertaAlle = adesso()
+        let c = NSWorkspace.OpenConfiguration(), chiesto = UserDefaults.standard.bool(forKey: "chiestoApri")
+        c.arguments = [esitoApri.path, "\(pid)"] + (chiesto ? [] : ["chiedi"]); c.activates = false; c.createsNewApplicationInstance = true; c.addsToRecentItems = false
+        UserDefaults.standard.set(true, forKey: "chiestoApri")
+        try? FileManager.default.removeItem(at: esitoApri)
+        NSWorkspace.shared.openApplication(at: apritore, configuration: c) { _, _ in }
+    }
     func aspetta(_ n: Int) {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
             if let t = try? String(contentsOf: lettura, encoding: .utf8) { self.inLettura = false; self.applica(interpreta(t)); self.mostra() }
@@ -429,17 +450,20 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func applica(_ l: Lettura) {
         switch l {
         case .permesso: problema = "permesso"
-        case .finestraChiusa: problema = "finestra"
+        case .finestraChiusa:
+            problema = "finestra"; apriFinestra()
+            for e in lista where e.stato == "corso" { e.stimaDaiByte() }
+            if lista.count == 1, let e = lista.first, e.pesoNoto != nil { totaleFC = e.f }
         case .inattivo: problema = ""
         case .dati(let tot, let voci):
             problema = ""; ultimoSegno = adesso(); totaleFC = tot; chiusa = voci.isEmpty
-            if chiusa { if lista.filter({ $0.stato == "corso" }).count == 1, lista.count == 1 { lista[0].aggiungi(tot) }; return }
+            if chiusa { if lista.filter({ $0.stato == "corso" }).count == 1, lista.count == 1 { lista[0].aggiungi(tot); lista[0].pesoNoto = lista[0].peso ?? lista[0].pesoNoto }; return }
             for v in voci {
                 let e = lista.first { $0.nome == v.nome } ?? { let e = Export(v.nome); lista.append(e); return e }()
                 if let m = frasiErrore.first(where: { v.testo.lowercased().contains($0) }), !m.isEmpty { if e.stato != "errore" { sbaglia(e, v.testo) }; continue }
                 let nuovo = v.inAttesa ? "attesa" : "corso"
                 if e.stato != nuovo { e.stato = nuovo; e.ultimoCambio = adesso() }
-                if !v.inAttesa { e.aggiungi(v.f) }
+                if !v.inAttesa { e.aggiungi(v.f); e.pesoNoto = e.peso ?? e.pesoNoto }
             }
             for e in lista where ["attesa", "corso"].contains(e.stato) && !voci.contains(where: { $0.nome == e.nome }) { concludi(e) }
         }
@@ -463,7 +487,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         var testo = "", sotto = "", tinta: NSColor? = nil
         if !attivo, pericolo != nil { let n = validi.filter { $0.stato == "finito" }.count; testo = n > 0 ? "✓ \(n)" : ""; tinta = .systemGreen }
         else if !attivo { testo = validi.count > 1 ? "✓ \(validi.filter { $0.stato == "finito" }.count)" : "✓"; tinta = .systemGreen }
-        else if !problema.isEmpty || totale == nil { testo = problema.isEmpty ? "…" : "" ; if problema == "permesso" { testo = "permesso" } }
+        else if problema == "permesso" || totale == nil || (problema == "finestra" && (totale ?? 0) <= 0) { testo = problema.isEmpty ? "…" : "" ; if problema == "permesso" { testo = "permesso" } }
         else if let tot = totale {
             let t = pct(tot) + (restoTotale.map { " · " + stima($0) } ?? "")
             if !chiusa, validi.count > 1, let c = inCorso {
@@ -505,7 +529,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let v = voce(e.stato == "finito" ? "checkmark.circle" : e.stato == "attesa" ? "clock" : "arrow.up.circle", e.nome, s, azione: #selector(apri(_:)), self)
             v.representedObject = e.cartella; v.isEnabled = !e.cartella.isEmpty; m.addItem(v)
         }
-        if problema == "finestra" { let v = voce("macwindow", "Apri la finestra Attività in background", "La percentuale la leggo da lì"); v.isEnabled = false; m.addItem(v) }
+        if problema == "finestra" { let v = voce("macwindow", senzaPermesso ? "Manca il permesso di Accessibilità" : "Apri la finestra Attività in background", senzaPermesso ? "Impostazioni › Privacy e sicurezza › Accessibilità › Apri Attività" : "La percentuale la leggo da lì"); v.isEnabled = false; m.addItem(v) }
         if problema == "permesso" { let v = voce("lock", "Manca il permesso di Accessibilità", "Impostazioni › Privacy e sicurezza › Accessibilità › Lettore Export"); v.isEnabled = false; m.addItem(v) }
         if attivo, chiusa, problema.isEmpty { let v = voce("chevron.right", "Per vedere i singoli export", "apri la freccetta accanto a Condividi"); v.isEnabled = false; m.addItem(v) }
         m.addItem(.separator())
@@ -570,6 +594,11 @@ if args.count >= 3, args[1] == "--prova-errori" {
     caso("finestra-chiusa-impallato", "nessuno a.mov=corso,b.mov=attesa") { a in
         for k in 0..<80 { if k < 5 { a.lista[0].cresce(Double(k) * 1e6) }; a.ultimoSegno = adesso(); a.problema = "finestra"; passa(a, 10) }
         print(a.mandati == ["Export fermo: a.mov"] ? "OK  " : "ERR ", "impallato anche senza finestra", a.mandati)
+    }
+    caso("finestra-chiusa-a-meta", "nessuno a.mov=corso,b.mov=attesa") { a in
+        for k in 0..<20 { let f = 0.2 + Double(k) * 0.01; a.applica(interpreta(coda([("Esporto “a.mov”", f), ("In sospeso Esporta file: “b.mov”", 0)]))); a.lista[0].cresce(f * 4e9); passa(a, 10) }
+        for k in 0..<20 { a.lista[0].cresce((0.4 + Double(k) * 0.01) * 4e9); a.ultimoSegno = adesso(); a.applica(.finestraChiusa); passa(a, 10) }
+        let f = a.lista[0].f, r = a.restoTotale ?? 0; print(abs(f - 0.59) < 0.03 && r > 60 ? "OK  " : "ERR ", "stima a finestra chiusa: \(pct(f)) (vero 59%), manca \(stima(r))")
     }
     for (libero, atteso) in [(2e9, ["Export: spazio insufficiente"]), (20e9, [])] as [(Double, [String])] {
         caso("spazio-\(Int(libero / 1e9))-GB", "nessuno a.mov=corso,b.mov=attesa") { a in

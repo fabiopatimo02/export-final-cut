@@ -6,7 +6,7 @@
 
 **L'avanzamento degli export di Final Cut Pro nella barra dei menu del Mac: percentuale, tempo che manca, coda ed errori.**
 
-![Versione](https://img.shields.io/badge/versione-1.3-0D8C9E)
+![Versione](https://img.shields.io/badge/versione-1.4-0D8C9E)
 ![macOS](https://img.shields.io/badge/macOS-13%2B-000000?logo=apple&logoColor=white)
 ![Swift](https://img.shields.io/badge/Swift-AppKit-F05138?logo=swift&logoColor=white)
 ![Final Cut Pro](https://img.shields.io/badge/Final%20Cut%20Pro-in%20italiano-8A2BE2)
@@ -24,6 +24,7 @@
 | | |
 |---|---|
 | 🎬 **Export in corso** | Percentuale e tempo che manca. L'icona c'è solo quando Final Cut esporta, e per un minuto dopo la fine. |
+| 🪟 **Sempre visibile** | Se chiudi la finestra delle attività, l'app la riapre e la tiene nel Dock. Se non può, continua con una stima. |
 | 📚 **Coda** | Con più export mostra sopra quello in corso (`1/2 · 90%`) e sotto il totale (`45% · ~8 min`). |
 | ⚠️ **Errori** | Triangolo rosso se un export non riesce, giallo se è fermo da 5 minuti o interrotto. Il motivo è nel menu. |
 | 👁️ **Guardia** | Avvisa se un export si blocca o se lo spazio sul disco non basta per finire la coda. Con tanti errori di fila manda tre avvisi e un riepilogo. |
@@ -48,10 +49,10 @@
 | ✓ verde | Finito; con più export c'è anche il numero |
 | ⚠️ giallo | Fermo da 5 minuti, o interrotto senza creare il video |
 | ⚠️ rosso | Un export non è riuscito: resta finché apri il menu |
-| Solo il ciak | La finestra **Attività in background** è chiusa: l'export va avanti, ma la percentuale non si può leggere |
+| Solo il ciak | L'export è appena partito e la percentuale non si legge ancora; se resta così manca il permesso di **Apri Attività** |
 
 > [!TIP]
-> Per vedere percentuale e tempo tieni aperta **Attività in background** (⌘9). Per i singoli export della coda apri la freccetta accanto a **Condividi**.
+> Percentuale e tempo arrivano dalla finestra **Attività in background** di Final Cut: durante gli export la trovi ridotta nel Dock. Lasciala lì.
 
 ---
 
@@ -66,13 +67,14 @@ cd export-final-cut
 ./installa.sh
 ```
 
-L'installazione crea in `~/Applications` tre app:
+L'installazione crea in `~/Applications` quattro app:
 1. **Export Final Cut**, l'icona nella barra dei menu;
 2. **Lettore Export**, che legge la finestra di Final Cut;
-3. **Avviso Telefono**, che manda gli avvisi sull'iPhone.
+3. **Apri Attività**, che riapre quella finestra se è chiusa;
+4. **Avviso Telefono**, che manda gli avvisi sull'iPhone.
 
 > [!TIP]
-> Al primo export consenti **Lettore Export** in *Impostazioni di Sistema → Privacy e sicurezza → Accessibilità*: senza, la percentuale non si vede.
+> Al primo export consenti **Lettore Export** e **Apri Attività** in *Impostazioni di Sistema → Privacy e sicurezza → Accessibilità*: senza, la percentuale non si vede.
 
 **Toglierlo:** `./disinstalla.sh` (sposta tutto nel Cestino).
 
@@ -86,6 +88,7 @@ flowchart LR
     B -- solo durante un export --> C[Lettore Export]
     C -- Accessibilità --> D[finestra Attività in background]
     D -- percentuali e coda --> B
+    B -- se la finestra è chiusa --> H[Apri Attività] -- Accessibilità --> D
     B -- fine, errori, blocchi --> E[Notifiche del Mac]
     B -- se attivo --> F[Avviso Telefono] -- promemoria iCloud --> G[iPhone]
 ```
@@ -94,6 +97,7 @@ flowchart LR
 |---|---|
 | [`sorgenti/app/main.swift`](sorgenti/app/main.swift) | L'app nella barra dei menu: riconosce gli export, calcola il tempo, disegna l'icona e controlla errori e spazio. |
 | [`sorgenti/lettore/main.swift`](sorgenti/lettore/main.swift) | Legge la finestra di Final Cut e si chiude. È separata perché il permesso Accessibilità resti valido quando l'app viene aggiornata. |
+| [`sorgenti/apri/main.swift`](sorgenti/apri/main.swift) | Riapre la finestra delle attività e la riduce nel Dock. |
 | [`sorgenti/avviso/main.swift`](sorgenti/avviso/main.swift) | Crea il promemoria che suona sull'iPhone. |
 
 **Prove senza Final Cut:**
@@ -112,6 +116,7 @@ Se c'è anche il [Semaforo di Claude](https://github.com/fabiopatimo02/semaforo-
 
 | Versione | Data | Cosa è arrivato |
 |---|---|---|
+| **1.4** | 22/12/2026 | Percentuale e tempo sempre visibili: se la finestra di Final Cut è chiusa si riapre da sola nel Dock, senza portarti via da quello che fai |
 | **1.3** | 22/12/2026 | Riconosce anche gli export scritti direttamente nel file finale; segnala i file rimasti incompleti; notifiche del Mac anche senza il Semaforo |
 | **1.2** | 20/12/2026 | Guardia: export bloccati, spazio insufficiente per la coda, errori in serie |
 | **1.1** | 19/12/2026 | Triangolo di pericolo per errori e interruzioni, avvisi sull'iPhone, tutto su due righe |
@@ -124,7 +129,7 @@ Se c'è anche il [Semaforo di Claude](https://github.com/fabiopatimo02/semaforo-
 Il progetto è nato chiedendo le cose a Claude, una alla volta. Questi sono i messaggi principali, in ordine:
 
 <details>
-<summary><b>Mostra i 9 prompt</b></summary>
+<summary><b>Mostra i 10 prompt</b></summary>
 
 1. riesci a creare una status bar per final cut pro quando esporto un video? che indica percentuale e quanto tempo ci mette?
 2. mettici accanto l'icona stilizzata di final cut così so che è per final cut. Quando sono più export messi insieme alterna tra percentuale totale e avanzamento per elemento con accanto la percentuale (per es. 4 su 10 - 66%)
@@ -135,6 +140,7 @@ Il progetto è nato chiedendo le cose a Claude, una alla volta. Questi sono i me
 7. fammi una demo dell'export di final cut
 8. fai in modo che la guardia controlli anche gli export pesanti e molteplici perché potrebbe succedere che magari o si impalli o che ci siano errori
 9. L'icona di final cut non funziona sempre
+10. quando esporto un video, perché poi mi scompare la percentuale, il tempo rimanente accanto all'icona di Final Cut? Io vorrei vedere questi dati sempre
 
 </details>
 

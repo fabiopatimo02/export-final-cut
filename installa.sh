@@ -17,12 +17,12 @@ app app "Export Final Cut" ExportFC <<'P'
 <key>CFBundleName</key><string>Export Final Cut</string>
 <key>CFBundleExecutable</key><string>ExportFC</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>1.3</string>
+<key>CFBundleShortVersionString</key><string>1.4</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>LSUIElement</key><true/>
 </dict></plist>
 P
-# Queste due hanno i permessi: ricompilarle li farebbe perdere, quindi si creano solo se mancano.
+# Queste hanno i permessi: ricompilarle li farebbe perdere, quindi si creano solo se mancano.
 [ -d "$DEST/Lettore Export.app" ] || app lettore "Lettore Export" Lettore <<'P'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -31,7 +31,20 @@ P
 <key>CFBundleName</key><string>Lettore Export</string>
 <key>CFBundleExecutable</key><string>Lettore</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>1.3</string>
+<key>CFBundleShortVersionString</key><string>1.4</string>
+<key>LSMinimumSystemVersion</key><string>13.0</string>
+<key>LSUIElement</key><true/>
+</dict></plist>
+P
+[ -d "$DEST/Apri Attività.app" ] || app apri "Apri Attività" ApriAttivita <<'P'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>com.exportfinalcut.apri-attivita</string>
+<key>CFBundleName</key><string>Apri Attività</string>
+<key>CFBundleExecutable</key><string>ApriAttivita</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>1.4</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>LSUIElement</key><true/>
 </dict></plist>
@@ -44,7 +57,7 @@ P
 <key>CFBundleName</key><string>Avviso Telefono</string>
 <key>CFBundleExecutable</key><string>AvvisoTelefono</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>1.3</string>
+<key>CFBundleShortVersionString</key><string>1.4</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>LSUIElement</key><true/>
 <key>NSRemindersFullAccessUsageDescription</key><string>Serve per avvisarti sull'iPhone quando un export finisce o va in errore.</string>
@@ -53,4 +66,4 @@ P
 [ -n "$SOLO_COMPILA" ] && exit 0
 open "$DEST/Export Final Cut.app"
 echo "✓ Fatto. L'icona compare quando Final Cut esporta."
-echo "  Al primo export consenti l'Accessibilità a Lettore Export: Impostazioni di Sistema → Privacy e sicurezza → Accessibilità."
+echo "  Al primo export consenti l'Accessibilità a Lettore Export e Apri Attività: Impostazioni di Sistema → Privacy e sicurezza → Accessibilità."
