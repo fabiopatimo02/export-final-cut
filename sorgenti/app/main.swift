@@ -427,12 +427,12 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSWorkspace.shared.openApplication(at: lettore, configuration: c) { _, _ in }
         aspetta(0)
     }
-    /// Riapre la finestra di Final Cut e la riduce nel Dock. Al massimo ogni 30 secondi; senza permesso ogni 2 minuti.
+    /// Riapre la finestra di Final Cut e la riduce nel Dock. Al massimo ogni 30 secondi; senza permesso riprova ogni 20, così appena lo dai riparte da sola.
     var apertaAlle = -999.0, senzaPermesso = false
     func apriFinestra() {
         guard !inProva, let pid = pidFC, FileManager.default.fileExists(atPath: apritore.path) else { return }
         if let r = try? String(contentsOf: esitoApri, encoding: .utf8) { senzaPermesso = r.hasPrefix("#permesso") }
-        guard adesso() - apertaAlle >= (senzaPermesso ? 120 : 30) else { return }
+        guard adesso() - apertaAlle >= (senzaPermesso ? 20 : 30) else { return }
         apertaAlle = adesso()
         let c = NSWorkspace.OpenConfiguration(), chiesto = UserDefaults.standard.bool(forKey: "chiestoApri")
         c.arguments = [esitoApri.path, "\(pid)"] + (chiesto ? [] : ["chiedi"]); c.activates = false; c.createsNewApplicationInstance = true; c.addsToRecentItems = false
@@ -440,6 +440,13 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         try? FileManager.default.removeItem(at: esitoApri)
         NSWorkspace.shared.openApplication(at: apritore, configuration: c) { _, _ in }
     }
+    /// Dal menu: mostra la richiesta di macOS e apre la pagina giusta delle Impostazioni.
+    @objc func daiPermesso() {
+        UserDefaults.standard.set(false, forKey: "chiestoApri"); apertaAlle = -999; apriFinestra()
+        if let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") { NSWorkspace.shared.open(u) }
+    }
+    /// Il permesso serve una volta sola: se manca lo dico con un solo avviso.
+    var permessoDetto = false
     func aspetta(_ n: Int) {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
             if let t = try? String(contentsOf: lettura, encoding: .utf8) { self.inLettura = false; self.applica(interpreta(t)); self.mostra() }
@@ -452,6 +459,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case .permesso: problema = "permesso"
         case .finestraChiusa:
             problema = "finestra"; apriFinestra()
+            if senzaPermesso, !permessoDetto, !inProva { permessoDetto = true; avvisa("Export: manca un permesso", "Per vedere sempre percentuale e tempo clicca l'icona di Final Cut in alto, poi \"Dai il permesso\"") }
             for e in lista where e.stato == "corso" { e.stimaDaiByte() }
             if lista.count == 1, let e = lista.first, e.pesoNoto != nil { totaleFC = e.f }
         case .inattivo: problema = ""
@@ -487,7 +495,12 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         var testo = "", sotto = "", tinta: NSColor? = nil
         if !attivo, pericolo != nil { let n = validi.filter { $0.stato == "finito" }.count; testo = n > 0 ? "✓ \(n)" : ""; tinta = .systemGreen }
         else if !attivo { testo = validi.count > 1 ? "✓ \(validi.filter { $0.stato == "finito" }.count)" : "✓"; tinta = .systemGreen }
-        else if problema == "permesso" || totale == nil || (problema == "finestra" && (totale ?? 0) <= 0) { testo = problema.isEmpty ? "…" : "" ; if problema == "permesso" { testo = "permesso" } }
+        else if problema == "permesso" || totale == nil || (problema == "finestra" && (totale ?? 0) <= 0) {
+            // mai vuota: senza percentuale dico cosa manca e quanto video è già scritto
+            let gb = lista.filter { $0.stato == "corso" }.reduce(0) { $0 + $1.byte }
+            sotto = gb > 0 ? ByteCountFormatter.string(fromByteCount: Int64(gb), countStyle: .file) : ""
+            testo = problema == "permesso" || (problema == "finestra" && senzaPermesso) ? "permesso" : "…"
+        }
         else if let tot = totale {
             let t = pct(tot) + (restoTotale.map { " · " + stima($0) } ?? "")
             if !chiusa, validi.count > 1, let c = inCorso {
@@ -529,8 +542,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let v = voce(e.stato == "finito" ? "checkmark.circle" : e.stato == "attesa" ? "clock" : "arrow.up.circle", e.nome, s, azione: #selector(apri(_:)), self)
             v.representedObject = e.cartella; v.isEnabled = !e.cartella.isEmpty; m.addItem(v)
         }
-        if problema == "finestra" { let v = voce("macwindow", senzaPermesso ? "Manca il permesso di Accessibilità" : "Apri la finestra Attività in background", senzaPermesso ? "Impostazioni › Privacy e sicurezza › Accessibilità › Apri Attività" : "La percentuale la leggo da lì"); v.isEnabled = false; m.addItem(v) }
-        if problema == "permesso" { let v = voce("lock", "Manca il permesso di Accessibilità", "Impostazioni › Privacy e sicurezza › Accessibilità › Lettore Export"); v.isEnabled = false; m.addItem(v) }
+        if problema == "finestra" { let v = senzaPermesso ? voce("lock", "Dai il permesso", "accendi Apri Attività: serve una volta sola", azione: #selector(daiPermesso), self) : voce("macwindow", "Apro la finestra Attività in background", "la percentuale la leggo da lì"); v.isEnabled = senzaPermesso; m.addItem(v) }
+        if problema == "permesso" { let v = voce("lock", "Manca il permesso di Accessibilità", "Impostazioni › Privacy e sicurezza › Accessibilità › Lettore Export", azione: #selector(daiPermesso), self); v.isEnabled = true; m.addItem(v) }
         if attivo, chiusa, problema.isEmpty { let v = voce("chevron.right", "Per vedere i singoli export", "apri la freccetta accanto a Condividi"); v.isEnabled = false; m.addItem(v) }
         m.addItem(.separator())
         let tel = voce("iphone", "Avvisa il telefono", azione: #selector(telefono), self); tel.state = UserDefaults.standard.bool(forKey: "telefono") ? .on : .off; m.addItem(tel)

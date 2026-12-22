@@ -6,7 +6,7 @@
 
 **L'avanzamento degli export di Final Cut Pro nella barra dei menu del Mac: percentuale, tempo che manca, coda ed errori.**
 
-![Versione](https://img.shields.io/badge/versione-1.4-0D8C9E)
+![Versione](https://img.shields.io/badge/versione-1.5-0D8C9E)
 ![macOS](https://img.shields.io/badge/macOS-13%2B-000000?logo=apple&logoColor=white)
 ![Swift](https://img.shields.io/badge/Swift-AppKit-F05138?logo=swift&logoColor=white)
 ![Final Cut Pro](https://img.shields.io/badge/Final%20Cut%20Pro-in%20italiano-8A2BE2)
@@ -49,7 +49,8 @@
 | ✓ verde | Finito; con più export c'è anche il numero |
 | ⚠️ giallo | Fermo da 5 minuti, o interrotto senza creare il video |
 | ⚠️ rosso | Un export non è riuscito: resta finché apri il menu |
-| Solo il ciak | L'export è appena partito e la percentuale non si legge ancora; se resta così manca il permesso di **Apri Attività** |
+| `permesso` e i GB scritti | Manca il permesso di **Apri Attività**: clicca l'icona e scegli **Dai il permesso**. Serve una volta sola |
+| `…` e i GB scritti | L'export è appena partito e la percentuale non si legge ancora |
 
 > [!TIP]
 > Percentuale e tempo arrivano dalla finestra **Attività in background** di Final Cut: durante gli export la trovi ridotta nel Dock. Lasciala lì.
@@ -116,6 +117,7 @@ Se c'è anche il [Semaforo di Claude](https://github.com/fabiopatimo02/semaforo-
 
 | Versione | Data | Cosa è arrivato |
 |---|---|---|
+| **1.5** | 22/12/2026 | Mai più icona vuota: se manca il permesso lo dice, con un tasto che apre la pagina giusta, e intanto mostra quanto video è già scritto |
 | **1.4** | 22/12/2026 | Percentuale e tempo sempre visibili: se la finestra di Final Cut è chiusa si riapre da sola nel Dock, senza portarti via da quello che fai |
 | **1.3** | 22/12/2026 | Riconosce anche gli export scritti direttamente nel file finale; segnala i file rimasti incompleti; notifiche del Mac anche senza il Semaforo |
 | **1.2** | 20/12/2026 | Guardia: export bloccati, spazio insufficiente per la coda, errori in serie |
