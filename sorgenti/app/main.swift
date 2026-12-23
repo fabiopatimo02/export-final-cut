@@ -223,6 +223,18 @@ func disegnaDue(_ sopra: String, _ sotto: String, colore: NSColor, pericolo: NSC
     }
 }
 /// Su questo macOS le immagini delle voci di menu non si vedono: l'icona va dentro il testo.
+/// Quanto accorciare le icone vicino alla tacca: 0 = tutto intero, 1 = Export corto, 2 = corto anche il Semaforo.
+/// spazio = dalla tacca al bordo destro delle due icone; macOS aggiunge 8 punti a ognuna. Per tornare larghe servono 12 punti in più, così non ballano.
+func livelloSpazio(_ spazio: Double, export e: (piena: Double, corta: Double), semaforo s: (piena: Double, corta: Double), prima: Int) -> Int {
+    func posto(_ w: Double) -> Double { w > 0 ? w + 8 : 0 }
+    func cista(_ l: Int, _ w: Double) -> Bool { spazio - w >= (l < prima ? 16 : 4) }
+    if cista(0, posto(e.piena) + posto(s.piena)) { return 0 }
+    if e.piena > e.corta, cista(1, posto(e.corta) + posto(s.piena)) { return 1 }
+    return 2
+}
+let canaleSpazio = Notification.Name("com.semaforo.barre.spazio")
+func diSpazio(_ s: String) { DistributedNotificationCenter.default().postNotificationName(canaleSpazio, object: s, userInfo: nil, deliverImmediately: true) }
+
 func voce(_ simbolo: String, _ titolo: String, _ sotto: String = "", azione: Selector? = nil, _ chi: AnyObject? = nil) -> NSMenuItem {
     let m = NSMenuItem(title: titolo, action: azione, keyEquivalent: ""); m.target = chi
     let t = NSMutableAttributedString()
@@ -257,6 +269,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
         UserDefaults.standard.register(defaults: ["login": true, "telefono": false])
         if UserDefaults.standard.bool(forKey: "login"), SMAppService.mainApp.status != .enabled { try? SMAppService.mainApp.register() }
+        // il Semaforo sa quanto spazio resta accanto alla tacca e dice quando accorciarsi
+        DistributedNotificationCenter.default().addObserver(forName: canaleSpazio, object: nil, queue: .main) { [weak self] n in
+            let t = n.object as? String ?? ""; guard let s = self else { return }
+            if t == "chiedi" { s.diLarghezza() } else if t.hasPrefix("livello|"), let l = Int(t.dropFirst(8)), l != s.livello { s.livello = l; s.mostra() }
+        }
         ritmo(5); giro()
     }
     /// 5 s a riposo, 3 s mentre esporta.
@@ -490,9 +507,22 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return r + Double(validi.filter { $0.stato == "attesa" }.count) * (d.isEmpty ? 0 : d.reduce(0, +) / Double(d.count))
     }
 
+    var livello = 0, larga = (piena: 0.0, corta: 0.0)
+    func diLarghezza() {
+        if inProva { return }
+        let w = item.button?.window, visibile = item.isVisible
+        if NSRunningApplication.runningApplications(withBundleIdentifier: "com.semaforo.semaforo-claude").isEmpty {
+            // senza Semaforo decido da solo
+            var l = 0
+            if visibile, let f = w?.frame, let tacca = (w?.screen ?? NSScreen.screens.first)?.auxiliaryTopRightArea?.minX, f.maxX > tacca { l = min(1, livelloSpazio(f.maxX - tacca, export: larga, semaforo: (0, 0), prima: livello)) }
+            if l != livello { livello = l; mostra() }
+        } else { diSpazio(visibile ? "export|\(w?.frame.maxX ?? 0)|\(larga.piena)|\(larga.corta)" : "export|0|0|0") }
+    }
     func mostra() {
+        let eraVisibile = item.isVisible
+        defer { if item.isVisible || eraVisibile { diLarghezza() } }
         guard attivo || finitoAlle != nil || !errori.isEmpty else { if item.isVisible { item.isVisible = false }; chiave = ""; scrivi("nessun export"); return }
-        var testo = "", sotto = "", tinta: NSColor? = nil
+        var testo = "", sotto = "", corto: String? = nil, tinta: NSColor? = nil
         if !attivo, pericolo != nil { let n = validi.filter { $0.stato == "finito" }.count; testo = n > 0 ? "✓ \(n)" : ""; tinta = .systemGreen }
         else if !attivo { testo = validi.count > 1 ? "✓ \(validi.filter { $0.stato == "finito" }.count)" : "✓"; tinta = .systemGreen }
         else if problema == "permesso" || totale == nil || (problema == "finestra" && (totale ?? 0) <= 0) {
@@ -502,6 +532,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             testo = problema == "permesso" || (problema == "finestra" && senzaPermesso) ? "permesso" : "…"
         }
         else if let tot = totale {
+            corto = pct(tot)
             let t = pct(tot) + (restoTotale.map { " · " + stima($0) } ?? "")
             if !chiusa, validi.count > 1, let c = inCorso {
                 let k = validi.filter { $0.stato == "finito" }.count + 1
@@ -513,10 +544,13 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard let b = item.button else { return }
         var colore = NSColor.labelColor
         b.effectiveAppearance.performAsCurrentDrawingAppearance { colore = NSColor(cgColor: NSColor.labelColor.cgColor) ?? .labelColor }
-        let k = testo + "|\(sotto)|\(pericolo == nil ? 0 : pericolo == .systemRed ? 2 : 1)|\(b.effectiveAppearance.name.rawValue)"
+        let k = "\(livello > 0)" + testo + "|\(sotto)|\(pericolo == nil ? 0 : pericolo == .systemRed ? 2 : 1)|\(b.effectiveAppearance.name.rawValue)"
         if k != chiave {
             chiave = k
-            b.image = sotto.isEmpty ? disegna(testo, spazioPer: [], f: nil, tenue: false, colore: colore, tinta: tinta, pericolo: pericolo) : disegnaDue(testo, sotto, colore: colore, pericolo: pericolo)
+            let piena = sotto.isEmpty ? disegna(testo, spazioPer: [], f: nil, tenue: false, colore: colore, tinta: tinta, pericolo: pericolo) : disegnaDue(testo, sotto, colore: colore, pericolo: pericolo)
+            let corta = corto.map { disegna($0, spazioPer: [], f: nil, tenue: false, colore: colore, tinta: tinta, pericolo: pericolo) } ?? piena
+            larga = (piena.size.width, min(piena.size.width, corta.size.width))
+            b.image = livello > 0 && corta.size.width < piena.size.width ? corta : piena
             b.imagePosition = .imageOnly
             b.toolTip = errori.first.map { "Export non riuscito: " + $0.nome } ?? "Export di Final Cut Pro"
         }

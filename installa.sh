@@ -17,7 +17,7 @@ app app "Export Final Cut" ExportFC <<'P'
 <key>CFBundleName</key><string>Export Final Cut</string>
 <key>CFBundleExecutable</key><string>ExportFC</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>1.5</string>
+<key>CFBundleShortVersionString</key><string>1.6</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>LSUIElement</key><true/>
 </dict></plist>
@@ -31,7 +31,7 @@ P
 <key>CFBundleName</key><string>Lettore Export</string>
 <key>CFBundleExecutable</key><string>Lettore</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>1.5</string>
+<key>CFBundleShortVersionString</key><string>1.6</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>LSUIElement</key><true/>
 </dict></plist>
@@ -44,7 +44,7 @@ P
 <key>CFBundleName</key><string>Apri Attività</string>
 <key>CFBundleExecutable</key><string>ApriAttivita</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>1.5</string>
+<key>CFBundleShortVersionString</key><string>1.6</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>LSUIElement</key><true/>
 </dict></plist>
@@ -57,7 +57,7 @@ P
 <key>CFBundleName</key><string>Avviso Telefono</string>
 <key>CFBundleExecutable</key><string>AvvisoTelefono</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>1.5</string>
+<key>CFBundleShortVersionString</key><string>1.6</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>LSUIElement</key><true/>
 <key>NSRemindersFullAccessUsageDescription</key><string>Serve per avvisarti sull'iPhone quando un export finisce o va in errore.</string>
